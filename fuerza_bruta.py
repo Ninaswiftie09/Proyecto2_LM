@@ -1,50 +1,42 @@
-def es_satisfacible_fuerza_bruta(clausulas):
+def fuerza_bruta(clausulas):
     """
-    Determina si una fórmula booleana en forma clausal es satisfacible usando fuerza bruta.
-    
-    Args:
-        clausulas: Lista de cláusulas, donde cada cláusula es una lista de literales.
-                  Ejemplo: [['p', '¬q'], ['q', 'r']]
-    
-    Returns:
-        tuple: (True, asignacion) si es satisfacible, (False, None) si no lo es
+    Implementación del algoritmo de fuerza bruta para SAT
+    Entrada: fórmula booleana en forma de cláusulas (lista de listas)
+    Salida: (True, asignación) si es satisfacible, (False, None) si no
     """
-    # Extraer todas las variables únicas
+    # Obtener todas las variables únicas
     variables = set()
     for clausula in clausulas:
         for literal in clausula:
-            var = literal.replace('¬', '')
-            variables.add(var)
+            variables.add(abs(literal))
     
     variables = sorted(list(variables))
     n = len(variables)
     
-    # Probar todas las combinaciones posibles (2^n)
+    # Probar todas las 2^n asignaciones posibles
     for i in range(2**n):
         # Crear asignación binaria
         asignacion = {}
         for j, var in enumerate(variables):
-            # El j-ésimo bit de i determina el valor de la j-ésima variable
-            valor = bool(i & (1 << j))
+            # j-ésimo bit de i determina el valor de la variable
+            valor = bool((i >> j) & 1)
             asignacion[var] = valor
         
         # Verificar si esta asignación satisface todas las cláusulas
         satisface_todo = True
         for clausula in clausulas:
-            satisface_clausula = False
+            clausula_satisfecha = False
             for literal in clausula:
-                if literal.startswith('¬'):
-                    var = literal[1:]
-                    valor = not asignacion.get(var, False)
-                else:
-                    var = literal
-                    valor = asignacion.get(var, False)
+                var = abs(literal)
+                valor_real = asignacion[var]
+                if literal < 0:
+                    valor_real = not valor_real
                 
-                if valor:
-                    satisface_clausula = True
+                if valor_real:
+                    clausula_satisfecha = True
                     break
             
-            if not satisface_clausula:
+            if not clausula_satisfecha:
                 satisface_todo = False
                 break
         
@@ -53,41 +45,89 @@ def es_satisfacible_fuerza_bruta(clausulas):
     
     return False, None
 
-def parsear_formula_clausal(formula_str):
+def parsear_formula(formula_str):
     """
-    Convierte una cadena de fórmula clausal en la estructura interna.
-    Ejemplo: "{{p}, {¬p}}" -> [['p'], ['¬p']]
+    Convierte una fórmula en formato string a lista de cláusulas
+    Ejemplo: "{{1,-2,3},{-1,2},{2,-3}}" -> [[1,-2,3], [-1,2], [2,-3]]
     """
-    # Limpiar y parsear la fórmula
-    formula_str = formula_str.replace('{', '').replace('}', '').replace(' ', '')
-    clausulas_str = formula_str.split('},')
+    # Limpiar y dividir
+    formula_str = formula_str.strip()
+    if formula_str.startswith('{{') and formula_str.endswith('}}'):
+        formula_str = formula_str[2:-2]
     
     clausulas = []
-    for clausula_str in clausulas_str:
-        literales = clausula_str.split(',')
-        clausulas.append([lit.strip() for lit in literales if lit.strip()])
+    for clausula_str in formula_str.split('},{'):
+        clausula = []
+        for literal_str in clausula_str.split(','):
+            literal_str = literal_str.strip()
+            if literal_str:
+                # Manejar literales negadas (con barra superior)
+                if literal_str.startswith('¬') or literal_str.startswith('~') or literal_str.startswith('-'):
+                    var_str = literal_str[1:]
+                    if var_str.isdigit():
+                        clausula.append(-int(var_str))
+                    else:
+                        # Convertir letras a números (p=1, q=2, r=3, etc.)
+                        clausula.append(-(ord(var_str.lower()) - ord('a') + 1))
+                else:
+                    if literal_str.isdigit():
+                        clausula.append(int(literal_str))
+                    else:
+                        # Convertir letras a números
+                        clausula.append(ord(literal_str.lower()) - ord('a') + 1)
+        clausulas.append(clausula)
     
     return clausulas
 
-# Ejemplos de uso
-if __name__ == "__main__":
-    # Ejemplos del PDF
+def convertir_asignacion_numerica_a_letras(asignacion):
+    """
+    Convierte asignación numérica a formato de letras para mejor lectura
+    """
+    resultado = {}
+    for var, valor in asignacion.items():
+        if 1 <= var <= 26:
+            letra = chr(ord('a') + var - 1)
+            resultado[letra] = valor
+        else:
+            resultado[str(var)] = valor
+    return resultado
+
+def main():
+    print("Algoritmo de Fuerza Bruta para SAT")
+    print("Ejecutando ejemplos predefinidos del PDF:")
+    
+    # Ejemplos del PDF convertidos al formato correcto
     ejemplos = [
-        "{{p}, {¬p}}",  # Insatisfacible
-        "{{q, p, ¬p}}",  # Satisfacible
-        "{{¬p, ¬r, ¬s}, {¬q, ¬p, ¬s}}",  # Satisfacible
-        "{{¬p, ¬q}, {q, ¬s}, {¬p, s}, {¬q, s}}",  # Satisfacible
-        "{{¬p, ¬q, ¬r}, {q, ¬r, p}, {¬p, q, r}}",  # Satisfacible
-        "{{r}, {¬q, ¬r}, {¬p, q, ¬r}, {q}}"  # Satisfacible
+        "{{p},{¬p}}",                    # p ∧ ¬p (insatisfacible)
+        "{{q,p,¬p}}",                    # q ∨ p ∨ ¬p (satisfacible)
+        "{{¬p,¬r,¬s},{¬q,¬p,¬s}}",       # (¬p∨¬r∨¬s) ∧ (¬q∨¬p∨¬s)
+        "{{¬p,¬q},{q,¬s},{¬p,s},{¬q,s}}", # (¬p∨¬q) ∧ (q∨¬s) ∧ (¬p∨s) ∧ (¬q∨s)
+        "{{¬p,¬q,¬r},{q,¬r,p},{¬p,q,r}}", # (¬p∨¬q∨¬r) ∧ (q∨¬r∨p) ∧ (¬p∨q∨r)
+        "{{r},{q,¬r},{¬p,q,¬r},{q}}"      # r ∧ (¬q∨¬r) ∧ (¬p∨q∨¬r) ∧ q
     ]
     
-    for i, formula_str in enumerate(ejemplos, 1):
-        print(f"Ejemplo {i}: {formula_str}")
-        clausulas = parsear_formula_clausal(formula_str)
-        resultado, asignacion = es_satisfacible_fuerza_bruta(clausulas)
+    nombres = [
+        "p ∧ ¬p",
+        "q ∨ p ∨ ¬p",
+        "(¬p∨¬r∨¬s) ∧ (¬q∨¬p∨¬s)",
+        "(¬p∨¬q) ∧ (q∨¬s) ∧ (¬p∨s) ∧ (¬q∨s)",
+        "(¬p∨¬q∨¬r) ∧ (q∨¬r∨p) ∧ (¬p∨q∨r)",
+        "r ∧ (¬q∨¬r) ∧ (¬p∨q∨¬r) ∧ q"
+    ]
+    
+    for i, (ejemplo, nombre) in enumerate(zip(ejemplos, nombres)):
+        print(f"\n{'='*50}")
+        print(f"Ejemplo {i+1}: {nombre}")
+        print(f"Forma clausal: {ejemplo}")
+        
+        clausulas = parsear_formula(ejemplo)
+        resultado, asignacion = fuerza_bruta(clausulas)
         
         if resultado:
-            print(f"  Satisfacible con asignación: {asignacion}")
+            asignacion_letras = convertir_asignacion_numerica_a_letras(asignacion)
+            print(f"SATISFACIBLE con asignación: {asignacion_letras}")
         else:
-            print(f"  Insatisfacible")
-        print()
+            print("INSATISFACIBLE")
+
+if __name__ == "__main__":
+    main()

@@ -1,153 +1,160 @@
-def dpll(clausulas, asignacion=None):
+def dpll(B, I):
     """
-    Implementación del algoritmo DPLL para SAT.
-    
-    Args:
-        clausulas: Lista de cláusulas, donde cada cláusula es una lista de literales
-        asignacion: Diccionario con la asignación parcial actual
-    
-    Returns:
-        tuple: (True, asignacion_completa) o (False, None)
+    Implementación del algoritmo DPLL
+    Entrada: B (lista de cláusulas), I (diccionario de asignación parcial)
+    Salida: (True, I) si es satisfacible, (False, {}) si no
     """
-    if asignacion is None:
-        asignacion = {}
+    # Paso 1: Si B está vacía (todas las cláusulas satisfechas)
+    if len(B) == 0:
+        return True, I
     
-    # Simplificar cláusulas con la asignación actual
-    clausulas_simplificadas = simplificar_clausulas(clausulas, asignacion)
+    # Paso 2: Si hay alguna cláusula vacía (contradicción)
+    for clausula in B:
+        if len(clausula) == 0:
+            return False, {}
     
-    # Caso base: fórmula vacía (todas las cláusulas satisfechas)
-    if len(clausulas_simplificadas) == 0:
-        return True, asignacion
+    # Paso 3: Seleccionar una literal no asignada
+    L = seleccionar_literal(B, I)
+    if L is None:
+        # No hay literales sin asignar pero aún hay cláusulas
+        return False, {}
     
-    # Si hay cláusula vacía (contradicción)
-    if any(len(clausula) == 0 for clausula in clausulas_simplificadas):
-        return False, None
+    # Paso 4: Probar L = True
+    B_prime = simplificar(B, L, True)
+    Gamma = I.copy()
+    Gamma[abs(L)] = (L > 0)
     
-    # Regla de cláusula unitaria
-    literal_unitario = encontrar_literal_unitario(clausulas_simplificadas)
-    if literal_unitario:
-        var, valor = parsear_literal(literal_unitario)
-        nueva_asignacion = asignacion.copy()
-        nueva_asignacion[var] = valor
-        return dpll(clausulas_simplificadas, nueva_asignacion)
+    resultado, I1 = dpll(B_prime, Gamma)
+    if resultado:
+        return True, I1
     
-    # Seleccionar una literal no asignada
-    literal = seleccionar_literal(clausulas_simplificadas, asignacion)
-    if not literal:
-        return False, None  # No debería ocurrir
+    # Paso 5: Probar L = False (¬L = True)
+    B_prime = simplificar(B, -L, True)  # Usar la literal complementaria
+    Gamma = I.copy()
+    Gamma[abs(L)] = (L < 0)  # Si L es positiva, asignar False
     
-    var, _ = parsear_literal(literal)
+    resultado, I2 = dpll(B_prime, Gamma)
+    if resultado:
+        return True, I2
     
-    # Probar con valor True
-    nueva_asignacion_true = asignacion.copy()
-    nueva_asignacion_true[var] = True
-    resultado_true, asignacion_true = dpll(clausulas_simplificadas, nueva_asignacion_true)
-    
-    if resultado_true:
-        return True, asignacion_true
-    
-    # Probar con valor False
-    nueva_asignacion_false = asignacion.copy()
-    nueva_asignacion_false[var] = False
-    resultado_false, asignacion_false = dpll(clausulas_simplificadas, nueva_asignacion_false)
-    
-    if resultado_false:
-        return True, asignacion_false
-    
-    return False, None
+    # Paso 6: Ambas ramas fallaron
+    return False, {}
 
-def simplificar_clausulas(clausulas, asignacion):
+def seleccionar_literal(B, I):
     """
-    Simplifica las cláusulas basándose en la asignación actual.
+    Selecciona una literal no asignada de las cláusulas
     """
-    nuevas_clausulas = []
-    
-    for clausula in clausulas:
-        nueva_clausula = []
-        clausula_satisfecha = False
-        
+    for clausula in B:
         for literal in clausula:
-            var, valor_literal = parsear_literal(literal)
-            
-            if var in asignacion:
-                # Si la asignación hace verdadera la literal, la cláusula se satisface
-                if asignacion[var] == valor_literal:
-                    clausula_satisfecha = True
-                    break
-                # Si es falsa, no se incluye en la cláusula simplificada
-                else:
-                    continue
-            
-            nueva_clausula.append(literal)
-        
-        if not clausula_satisfecha:
-            nuevas_clausulas.append(nueva_clausula)
-    
-    return nuevas_clausulas
-
-def encontrar_literal_unitario(clausulas):
-    """
-    Encuentra literales unitarias (cláusulas con una sola literal).
-    """
-    for clausula in clausulas:
-        if len(clausula) == 1:
-            return clausula[0]
-    return None
-
-def seleccionar_literal(clausulas, asignacion):
-    """
-    Selecciona una literal no asignada para branching.
-    Estrategia simple: primera literal no asignada que encuentre.
-    """
-    for clausula in clausulas:
-        for literal in clausula:
-            var, _ = parsear_literal(literal)
-            if var not in asignacion:
+            var = abs(literal)
+            if var not in I:
                 return literal
     return None
 
-def parsear_literal(literal):
+def simplificar(B, L, valor):
     """
-    Parsea una literal y devuelve (variable, valor_booleano)
+    Simplifica el conjunto de cláusulas dado que L tiene el valor especificado
+    Elimina cláusulas que contienen L y elimina ¬L de las cláusulas
     """
-    if literal.startswith('¬'):
-        return literal[1:], False
-    else:
-        return literal, True
+    B_prime = []
+    L_abs = abs(L)
+    
+    for clausula in B:
+        # Si la cláusula contiene L, se satisface (eliminarla)
+        if L in clausula:
+            continue
+        
+        nueva_clausula = []
+        eliminar_clausula = False
+        
+        for literal in clausula:
+            # Si contiene la complementaria, eliminarla de la cláusula
+            if literal == -L:
+                continue
+            nueva_clausula.append(literal)
+        
+        B_prime.append(nueva_clausula)
+    
+    return B_prime
 
-def parsear_formula_clausal(formula_str):
+def parsear_formula(formula_str):
     """
-    Convierte una cadena de fórmula clausal en la estructura interna.
+    Convierte una fórmula en formato string a lista de cláusulas
     """
-    formula_str = formula_str.replace('{', '').replace('}', '').replace(' ', '')
-    clausulas_str = formula_str.split('},')
+    formula_str = formula_str.strip()
+    if formula_str.startswith('{{') and formula_str.endswith('}}'):
+        formula_str = formula_str[2:-2]
     
     clausulas = []
-    for clausula_str in clausulas_str:
-        literales = clausula_str.split(',')
-        clausulas.append([lit.strip() for lit in literales if lit.strip()])
+    for clausula_str in formula_str.split('},{'):
+        clausula = []
+        for literal_str in clausula_str.split(','):
+            literal_str = literal_str.strip()
+            if literal_str:
+                if literal_str.startswith('¬') or literal_str.startswith('~') or literal_str.startswith('-'):
+                    var_str = literal_str[1:]
+                    if var_str.isdigit():
+                        clausula.append(-int(var_str))
+                    else:
+                        clausula.append(-(ord(var_str.lower()) - ord('a') + 1))
+                else:
+                    if literal_str.isdigit():
+                        clausula.append(int(literal_str))
+                    else:
+                        clausula.append(ord(literal_str.lower()) - ord('a') + 1)
+        clausulas.append(clausula)
     
     return clausulas
 
-# Ejemplos de uso
-if __name__ == "__main__":
-    # Ejemplos del PDF
+def convertir_asignacion_numerica_a_letras(asignacion):
+    """
+    Convierte asignación numérica a formato de letras para mejor lectura
+    """
+    resultado = {}
+    for var, valor in asignacion.items():
+        if 1 <= var <= 26:
+            letra = chr(ord('a') + var - 1)
+            resultado[letra] = valor
+        else:
+            resultado[str(var)] = valor
+    return resultado
+
+def main():
+    print("Algoritmo DPLL para SAT")
+    print("Ejecutando ejemplos predefinidos del PDF:")
+    
+    # Ejemplos del PDF convertidos al formato correcto
     ejemplos = [
-        "{{p}, {¬p}}",  # Insatisfacible
-        "{{q, p, ¬p}}",  # Satisfacible
-        "{{¬p, ¬r, ¬s}, {¬q, ¬p, ¬s}}",  # Satisfacible
-        "{{¬p, ¬q}, {q, ¬s}, {¬p, s}, {¬q, s}}",  # Satisfacible
-        "{{¬p, ¬q, ¬r}, {q, ¬r, p}, {¬p, q, r}}",  # Satisfacible
-        "{{r}, {¬q, ¬r}, {¬p, q, ¬r}, {q}}"  # Satisfacible
+        "{{p},{¬p}}",                    # p ∧ ¬p (insatisfacible)
+        "{{q,p,¬p}}",                    # q ∨ p ∨ ¬p (satisfacible)
+        "{{¬p,¬r,¬s},{¬q,¬p,¬s}}",       # (¬p∨¬r∨¬s) ∧ (¬q∨¬p∨¬s)
+        "{{¬p,¬q},{q,¬s},{¬p,s},{¬q,s}}", # (¬p∨¬q) ∧ (q∨¬s) ∧ (¬p∨s) ∧ (¬q∨s)
+        "{{¬p,¬q,¬r},{q,¬r,p},{¬p,q,r}}", # (¬p∨¬q∨¬r) ∧ (q∨¬r∨p) ∧ (¬p∨q∨r)
+        "{{r},{q,¬r},{¬p,q,¬r},{q}}"      # r ∧ (¬q∨¬r) ∧ (¬p∨q∨¬r) ∧ q
     ]
     
-    for i, formula_str in enumerate(ejemplos, 1):
-        print(f"Ejemplo {i}: {formula_str}")
-        clausulas = parsear_formula_clausal(formula_str)
-        resultado, asignacion = dpll(clausulas)
+    nombres = [
+        "p ∧ ¬p",
+        "q ∨ p ∨ ¬p",
+        "(¬p∨¬r∨¬s) ∧ (¬q∨¬p∨¬s)",
+        "(¬p∨¬q) ∧ (q∨¬s) ∧ (¬p∨s) ∧ (¬q∨s)",
+        "(¬p∨¬q∨¬r) ∧ (q∨¬r∨p) ∧ (¬p∨q∨r)",
+        "r ∧ (¬q∨¬r) ∧ (¬p∨q∨¬r) ∧ q"
+    ]
+    
+    for i, (ejemplo, nombre) in enumerate(zip(ejemplos, nombres)):
+        print(f"\n{'='*50}")
+        print(f"Ejemplo {i+1}: {nombre}")
+        print(f"Forma clausal: {ejemplo}")
+        
+        clausulas = parsear_formula(ejemplo)
+        resultado, asignacion = dpll(clausulas, {})
         
         if resultado:
-            print(f"  Satisfacible con asignación: {asignacion}")
+            asignacion_letras = convertir_asignacion_numerica_a_letras(asignacion)
+            print(f"SATISFACIBLE con asignación: {asignacion_letras}")
         else:
-            print(f"  Insatisfacible")
-        print()
+            print("INSATISFACIBLE")
+
+if __name__ == "__main__":
+    main()
